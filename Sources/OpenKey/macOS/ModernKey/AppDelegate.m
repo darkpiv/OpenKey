@@ -178,6 +178,35 @@ extern bool convertToolDontAlertWhenCompleted;
     // Insert code here to tear down your application
 }
 
+// Draw a clean monochrome menu-bar glyph ("VN"/"EN") as a template image so
+// macOS auto-adapts it to light/dark/tinted menu bars and the highlighted state.
+-(NSImage*) statusBarGlyphWithText:(NSString*)text {
+    NSFont* font = [NSFont systemFontOfSize:13.5 weight:NSFontWeightBold];
+    NSDictionary* attrs = @{ NSFontAttributeName: font,
+                             NSForegroundColorAttributeName: [NSColor blackColor] };
+    NSSize textSize = [text sizeWithAttributes:attrs];
+    CGFloat height = 18.0;
+    CGFloat width = ceil(textSize.width) + 2.0;
+    NSImage* image = [NSImage imageWithSize:NSMakeSize(width, height)
+                                    flipped:NO
+                             drawingHandler:^BOOL(NSRect dstRect) {
+        NSPoint origin = NSMakePoint((width - textSize.width) / 2.0,
+                                     (height - textSize.height) / 2.0);
+        [text drawAtPoint:origin withAttributes:attrs];
+        return YES;
+    }];
+    [image setTemplate:YES];
+    return image;
+}
+
+// Convenience for SF Symbol menu icons (macOS 11+, available since we target 12).
+-(NSImage*) menuSymbol:(NSString*)name {
+    if (@available(macOS 11.0, *)) {
+        return [NSImage imageWithSystemSymbolName:name accessibilityDescription:nil];
+    }
+    return nil;
+}
+
 -(void) createStatusBarMenu {
     NSStatusBar *statusBar = [NSStatusBar systemStatusBar];
     statusItem = [statusBar statusItemWithLength:NSVariableStatusItemLength];
@@ -190,11 +219,13 @@ extern bool convertToolDontAlertWhenCompleted;
     menuInputMethod = [theMenu addItemWithTitle:@"Bật Tiếng Việt"
                                                      action:@selector(onInputMethodSelected)
                                               keyEquivalent:@""];
+    menuInputMethod.image = [self menuSymbol:@"globe"];
     [theMenu addItem:[NSMenuItem separatorItem]];
     NSMenuItem* menuInputType = [theMenu addItemWithTitle:@"Kiểu gõ" action:nil keyEquivalent:@""];
-    
+    menuInputType.image = [self menuSymbol:@"keyboard"];
+
     [theMenu addItem:[NSMenuItem separatorItem]];
-    
+
     mnuUnicode = [theMenu addItemWithTitle:@"Unicode dựng sẵn" action:@selector(onCodeSelected:) keyEquivalent:@""];
     mnuUnicode.tag = 0;
     mnuTCVN = [theMenu addItemWithTitle:@"TCVN3 (ABC)" action:@selector(onCodeSelected:) keyEquivalent:@""];
@@ -202,26 +233,34 @@ extern bool convertToolDontAlertWhenCompleted;
     mnuVNIWindows = [theMenu addItemWithTitle:@"VNI Windows" action:@selector(onCodeSelected:) keyEquivalent:@""];
     mnuVNIWindows.tag = 2;
     NSMenuItem* menuCode = [theMenu addItemWithTitle:@"Bảng mã khác" action:nil keyEquivalent:@""];
-    
+    menuCode.image = [self menuSymbol:@"textformat"];
+
     [theMenu addItem:[NSMenuItem separatorItem]];
-    
-    [theMenu addItemWithTitle:@"Công cụ chuyển mã..." action:@selector(onConvertTool) keyEquivalent:@""];
+
+    NSMenuItem* menuConvertTool = [theMenu addItemWithTitle:@"Công cụ chuyển mã..." action:@selector(onConvertTool) keyEquivalent:@""];
+    menuConvertTool.image = [self menuSymbol:@"arrow.left.arrow.right"];
     mnuQuickConvert = [theMenu addItemWithTitle:@"Chuyển mã nhanh" action:@selector(onQuickConvert) keyEquivalent:@""];
-    
+    mnuQuickConvert.image = [self menuSymbol:@"bolt"];
+
     [theMenu addItem:[NSMenuItem separatorItem]];
 
     mnuAutoDetectEnglish = [theMenu addItemWithTitle:@"Tự động nhận diện tiếng Anh"
                                               action:@selector(onAutoDetectEnglishSelected)
                                        keyEquivalent:@""];
+    mnuAutoDetectEnglish.image = [self menuSymbol:@"a.magnify"];
 
     [theMenu addItem:[NSMenuItem separatorItem]];
 
-    [theMenu addItemWithTitle:@"Bảng điều khiển..." action:@selector(onControlPanelSelected) keyEquivalent:@""];
-    [theMenu addItemWithTitle:@"Gõ tắt..." action:@selector(onMacroSelected) keyEquivalent:@""];
-    [theMenu addItemWithTitle:@"Giới thiệu" action:@selector(onAboutSelected) keyEquivalent:@""];
+    NSMenuItem* menuControlPanel = [theMenu addItemWithTitle:@"Bảng điều khiển..." action:@selector(onControlPanelSelected) keyEquivalent:@""];
+    menuControlPanel.image = [self menuSymbol:@"gearshape"];
+    NSMenuItem* menuMacro = [theMenu addItemWithTitle:@"Gõ tắt..." action:@selector(onMacroSelected) keyEquivalent:@""];
+    menuMacro.image = [self menuSymbol:@"list.bullet.rectangle"];
+    NSMenuItem* menuAbout = [theMenu addItemWithTitle:@"Giới thiệu" action:@selector(onAboutSelected) keyEquivalent:@""];
+    menuAbout.image = [self menuSymbol:@"info.circle"];
     [theMenu addItem:[NSMenuItem separatorItem]];
-    
-    [theMenu addItemWithTitle:@"Thoát" action:@selector(terminate:) keyEquivalent:@"q"];
+
+    NSMenuItem* menuQuit = [theMenu addItemWithTitle:@"Thoát" action:@selector(terminate:) keyEquivalent:@"q"];
+    menuQuit.image = [self menuSymbol:@"power"];
     
     
     [self setInputTypeMenu:menuInputType];
@@ -354,14 +393,25 @@ extern bool convertToolDontAlertWhenCompleted;
     NSInteger grayIcon = [[NSUserDefaults standardUserDefaults] integerForKey:@"GrayIcon"];
     if (intInputMethod == 1) {
         [menuInputMethod setState:NSControlStateValueOn];
-        statusItem.button.image = [NSImage imageNamed:@"Status"];
-        [statusItem.button.image setTemplate:(grayIcon ? YES : NO)];
-        statusItem.button.alternateImage = [NSImage imageNamed:@"StatusHighlighted"];
+        if (grayIcon) {
+            // Modern monochrome glyph; AppKit auto-tints template images on highlight.
+            statusItem.button.image = [self statusBarGlyphWithText:@"VN"];
+            statusItem.button.alternateImage = nil;
+        } else {
+            statusItem.button.image = [NSImage imageNamed:@"Status"];
+            [statusItem.button.image setTemplate:NO];
+            statusItem.button.alternateImage = [NSImage imageNamed:@"StatusHighlighted"];
+        }
     } else {
         [menuInputMethod setState:NSControlStateValueOff];
-        statusItem.button.image = [NSImage imageNamed:@"StatusEng"];
-        [statusItem.button.image setTemplate:(grayIcon ? YES : NO)];
-        statusItem.button.alternateImage = [NSImage imageNamed:@"StatusHighlightedEng"];
+        if (grayIcon) {
+            statusItem.button.image = [self statusBarGlyphWithText:@"EN"];
+            statusItem.button.alternateImage = nil;
+        } else {
+            statusItem.button.image = [NSImage imageNamed:@"StatusEng"];
+            [statusItem.button.image setTemplate:NO];
+            statusItem.button.alternateImage = [NSImage imageNamed:@"StatusHighlightedEng"];
+        }
     }
     vLanguage = (int)intInputMethod;
     

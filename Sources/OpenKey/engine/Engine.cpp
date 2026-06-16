@@ -1371,6 +1371,15 @@ static bool shouldTreatAsEnglish() {
     if (!engDetectEnabled() || !buildEngRawFromStates())
         return false;
 
+    // If the buffer already carries a Vietnamese diacritic (circumflex "aa"→"â",
+    // hook "w", or tone mark), the word is mid-Vietnamese composition — don't
+    // override it as English. This prevents "aaa" from being classified as the
+    // English word "aaa" after "aa"→"â" was already applied.
+    for (ii = 0; ii < _index; ii++) {
+        if (TypingWord[ii] & (TONE_MASK | TONEW_MASK | MARK_MASK))
+            return false;
+    }
+
     //Vietnamese-first for the đ-trigger placed after the vowel ("dod" = đo): its
     //canonical spelling ("ddo") is Vietnamese even though the raw keys look English
     //("dod"/"dodge"). restoreEnglishAtBreak() still reverts genuine English at the break.

@@ -48,7 +48,7 @@ extern int vPerformLayoutCompat;
     __weak IBOutlet NSButton *CustomBeepSound;
     NSArray* tabviews, *tabbuttons;
     NSRect tabViewRect;
-    NSView* tabButtonBackground;
+    NSSegmentedControl* tabSegmented;
 }
 
 - (void)viewDidLoad {
@@ -68,19 +68,47 @@ extern int vPerformLayoutCompat;
     tabviews = [NSArray arrayWithObjects:self.tabviewPrimary, self.tabviewMacro, self.tabviewSystem, self.tabviewInfo, nil];
     tabbuttons = [NSArray arrayWithObjects:self.tabbuttonPrimary, self.tabbuttonMacro, self.tabbuttonSystem, self.tabbuttonInfo, nil];
 
-    //Fill the gaps between the tab buttons with a solid background, otherwise the
-    //unpainted seams render as light-gray blocks in dark mode (UI glitch).
+    //Replace the old overlapping tab buttons with a single NSSegmentedControl:
+    //the sections become clearly separated, evenly sized, and easy to switch
+    //(native single-selection, no overlapping click areas).
     NSButton* firstTabButton = [tabbuttons objectAtIndex:0];
     NSView* tabButtonParent = firstTabButton.superview;
-    NSRect bgRect = firstTabButton.frame;
+    NSRect segRect = firstTabButton.frame;
     for (NSButton* button in tabbuttons) {
-        bgRect = NSUnionRect(bgRect, button.frame);
+        segRect = NSUnionRect(segRect, button.frame);
+        button.hidden = YES;
     }
-    bgRect = NSInsetRect(bgRect, -2, -2);
-    tabButtonBackground = [[NSView alloc] initWithFrame:bgRect];
-    [tabButtonBackground setWantsLayer:YES];
-    tabButtonBackground.layer.backgroundColor = [[NSColor windowBackgroundColor] CGColor];
-    [tabButtonParent addSubview:tabButtonBackground positioned:NSWindowBelow relativeTo:firstTabButton];
+    CGFloat midY = NSMidY(segRect);
+    segRect.size.height = 24.0;
+    segRect.origin.y = midY - 12.0;
+
+    tabSegmented = [[NSSegmentedControl alloc] initWithFrame:segRect];
+    tabSegmented.segmentStyle = NSSegmentStyleAutomatic;
+    tabSegmented.segmentDistribution = NSSegmentDistributionFillEqually;
+    tabSegmented.trackingMode = NSSegmentSwitchTrackingSelectOne;
+    tabSegmented.segmentCount = (int)tabbuttons.count;
+    tabSegmented.autoresizingMask = NSViewMinXMargin | NSViewMaxXMargin | NSViewMinYMargin;
+    NSArray* tabTitles = @[@"Bộ gõ", @"Gõ tắt", @"Hệ thống", @"Thông tin"];
+    for (NSInteger i = 0; i < tabTitles.count; i++) {
+        [tabSegmented setLabel:tabTitles[i] forSegment:i];
+    }
+    tabSegmented.target = self;
+    tabSegmented.action = @selector(onSegmentedTab:);
+    [tabButtonParent addSubview:tabSegmented];
+
+    //Flatten the tab content panels: remove the card border/fill so the controls
+    //sit directly on the window background. This gives a clean, minimal look and
+    //removes the visual overlap between the tab buttons and the panel's top edge.
+    for (NSBox* b in tabviews) {
+        b.boxType = NSBoxCustom;
+        b.borderType = NSNoBorder;
+        b.borderWidth = 0.0;
+        b.cornerRadius = 0.0;
+        b.fillColor = [NSColor clearColor];
+        b.borderColor = [NSColor clearColor];
+        b.titlePosition = NSNoTitle;
+        b.contentViewMargins = NSZeroSize;
+    }
 
     tabViewRect = self.tabviewPrimary.frame;
     for (NSBox* b in tabviews) {
@@ -153,10 +181,16 @@ extern int vPerformLayoutCompat;
     
     NSButton* button = [tabbuttons objectAtIndex:index];
     [button setState:NSControlStateValueOn];
+
+    [tabSegmented setSelectedSegment:index];
 }
 
 - (IBAction)onTabButton:(NSButton *)sender {
     [self showTab:sender.tag];
+}
+
+- (IBAction)onSegmentedTab:(NSSegmentedControl *)sender {
+    [self showTab:sender.selectedSegment];
 }
 
 - (IBAction)onInputTypeChanged:(NSPopUpButton *)sender {
